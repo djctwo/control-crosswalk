@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Control Crosswalk: NIST 800-53 ↔ CMMC Level 2 ↔ FedRAMP</title>
+<meta name="description" content="Free, offline lookup: which NIST SP 800-53 Rev 5 controls sit behind each CMMC Level 2 practice (via NIST SP 800-171), and which FedRAMP baselines include them. Built only from official NIST and FedRAMP files.">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --chip:#1f2937; --ok:#3fb950; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  header { padding:20px 24px 8px; max-width:1200px; margin:0 auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:14px; max-width:900px; }
+  main { max-width:1200px; margin:0 auto; padding:0 24px 40px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0; }
+  .tabs button, .bar select, .bar input { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 12px; font:inherit; }
+  .tabs button { cursor:pointer; }
+  .tabs button.on { background:var(--accent); color:#0d1117; border-color:var(--accent); font-weight:600; }
+  .bar input { flex:1 1 260px; min-width:200px; }
+  .count { color:var(--muted); font-size:12px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--panel); }
+  td.id { white-space:nowrap; font-weight:600; }
+  .chip { display:inline-block; background:var(--chip); border:1px solid var(--line); border-radius:6px; padding:1px 6px; margin:1px 3px 1px 0; font-size:12px; white-space:nowrap; cursor:pointer; }
+  .chip.fr { border-color:#2f5f3a; color:var(--ok); cursor:default; }
+  .muted { color:var(--muted); }
+  footer, .notes { color:var(--muted); font-size:12px; max-width:900px; }
+  .notes li { margin:3px 0; }
+  a { color:var(--accent); }
+  @media (max-width:700px) { th.hide, td.hide { display:none; } header, main { padding-left:12px; padding-right:12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Control Crosswalk</h1>
+  <div class="sub">NIST SP 800-53 Rev 5 ↔ CMMC Level 2 (via NIST SP 800-171) ↔ FedRAMP baselines. Search a control or a practice and see where it shows up. Built only from official NIST and FedRAMP files; works offline.</div>
+</header>
+<main>
+  <div class="bar tabs" role="tablist">
+    <button id="tCtl" class="on" role="tab" aria-selected="true">By 800-53 control</button>
+    <button id="tCm" role="tab" aria-selected="false">By CMMC Level 2 practice</button>
+  </div>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search: AC-2, 3.1.1, audit, encryption…" aria-label="Search">
+    <select id="fr" aria-label="FedRAMP baseline filter">
+      <option value="">Any FedRAMP baseline</option><option>Low</option><option>Moderate</option><option>High</option><option>LI-SaaS</option><option value="none">Not in a FedRAMP baseline</option>
+    </select>
+    <select id="cm" aria-label="CMMC filter">
+      <option value="">With or without CMMC</option><option value="yes">Behind a CMMC L2 practice</option>
+    </select>
+    <span class="count" id="count"></span>
+  </div>
+  <table>
+    <thead id="head"></thead>
+    <tbody id="body"></tbody>
+  </table>
+  <ul class="notes">
+    <li><b>CMMC Level 2</b> practices are the 110 requirements of NIST SP 800-171 Rev 2. Their 800-53 links come from NIST's Rev 3 "source controls", reached through NIST's own Rev 2 → Rev 3 transition table. (Rev 2's appendix mapped to 800-53 Rev 4.)</li>
+    <li><b>FedRAMP</b> baselines are from FedRAMP's Rev 5 baselines workbook, which FedRAMP marked <i>legacy</i> on 23 June 2026 while it moves to its 2026 consolidated rules. Check fedramp.gov before relying on them.</li>
+    <li>A crosswalk shows where requirements overlap. It is not a compliance determination: an assessor judges your implementation against each framework's own text.</li>
+  </ul>
+  <footer>Sources: NIST OSCAL content (SP 800-53 Rev 5, SP 800-171 Rev 3), NIST CSRC (SP 800-171 Rev 2 requirements and the Rev 2 → Rev 3 analysis), FedRAMP (Rev 5 baselines workbook). Data built <span id="built"></span>. Source and CSV files: github.com/djctwo/control-crosswalk.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const D = /*DATA*/null;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let view = 'ctl', exact = '';
+  const cmmcById = Object.fromEntries(D.cmmc.map(p => [p.practice, p]));
+  const ctlById = Object.fromEntries(D.controls.map(c => [c.id, c]));
+  const frChips = (fr) => { const s = el('span'); ['Low', 'Moderate', 'High'].forEach(k => { if (fr[k]) s.append(el('span', 'chip fr', k)); }); if (fr['LI-SaaS']) s.append(el('span', 'chip fr', 'LI-SaaS: ' + fr['LI-SaaS'])); if (!s.childNodes.length) s.append(el('span', 'muted', '—')); return s; };
+  const jump = (text) => { $('q').value = text; exact = text; render(); };
+  const chip = (text, target, toView) => { const c = el('span', 'chip', text); c.tabIndex = 0; c.title = 'Show ' + text; c.onclick = () => { setView(toView); jump(target); }; c.onkeydown = (e) => { if (e.key === 'Enter') c.onclick(); }; return c; };
+  function setView(v) { view = v; $('tCtl').classList.toggle('on', v === 'ctl'); $('tCm').classList.toggle('on', v === 'cm'); $('tCtl').setAttribute('aria-selected', v === 'ctl'); $('tCm').setAttribute('aria-selected', v === 'cm'); }
+  function matches(q, parts) { if (exact) return parts[0] === exact; if (!q) return true; const hay = parts.join(' ').toLowerCase(); return q.split(/\s+/).every(w => hay.includes(w)); }
+  function frOk(fr) { const f = $('fr').value; if (!f) return true; if (f === 'none') return !Object.keys(fr).length; return !!fr[f]; }
+  function render() {
+    const q = $('q').value.trim().toLowerCase().replace(/\s*\(\s*/g, '(').replace(/\s*\)/g, ')');
+    const head = $('head'), body = $('body'); head.textContent = ''; body.textContent = '';
+    const hr = el('tr'); let n = 0, shown = 0;
+    if (view === 'ctl') {
+      ['800-53 control', 'Title', 'FedRAMP baselines', 'CMMC L2 practices'].forEach((h, i) => hr.append(el('th', i === 1 ? 'hide' : '', h)));
+      head.append(hr);
+      for (const c of D.controls) {
+        if (!frOk(c.fr) || ($('cm').value === 'yes' && !c.cm.length)) continue;
+        if (!matches(q, [c.id, c.t, c.f, ...c.cm, ...c.r3])) continue;
+        n++; if (shown >= 400) continue; shown++;
+        const tr = el('tr'); tr.append(el('td', 'id', c.id));
+        const t = el('td', 'hide'); t.append(el('div', '', c.t), el('div', 'muted', c.f)); tr.append(t);
+        const f = el('td'); f.append(frChips(c.fr)); tr.append(f);
+        const m = el('td'); c.cm.length ? c.cm.forEach(p => m.append(chip(p, p, 'cm'))) : m.append(el('span', 'muted', '—')); tr.append(m);
+        body.append(tr);
+      }
+    } else {
+      ['CMMC L2 practice', 'Requirement (SP 800-171 Rev 2)', '800-53 controls', 'In FedRAMP Moderate'].forEach((h, i) => hr.append(el('th', i === 1 ? 'hide' : '', h)));
+      head.append(hr);
+      for (const p of D.cmmc) {
+        const ctls = p.sp800_53.map(id => ctlById[id]).filter(Boolean);
+        if ($('fr').value && !ctls.some(c => frOk(c.fr))) continue;
+        if (!matches(q, [p.practice, p.r2, p.family, p.requirement, ...p.sp800_53, ...p.r3])) continue;
+        n++; shown++;
+        const tr = el('tr'); tr.append(el('td', 'id', p.practice));
+        const t = el('td', 'hide'); t.append(el('div', '', p.requirement), el('div', 'muted', p.family + (p.note ? ' · ' + p.note : p.r3.length ? ' · Rev 3: ' + p.r3.join(', ') : ''))); tr.append(t);
+        const s = el('td'); p.sp800_53.length ? p.sp800_53.forEach(id => s.append(chip(id, id, 'ctl'))) : s.append(el('span', 'muted', 'none: withdrawn in Rev 3')); tr.append(s);
+        tr.append(el('td', '', p.fedramp_moderate ? p.fedramp_moderate + ' controls' : '—'));
+        body.append(tr);
+      }
+    }
+    $('count').textContent = `${n} ${view === 'ctl' ? 'controls' : 'practices'}` + (shown < n ? ` (showing the first ${shown}; search to narrow)` : '');
+  }
+  $('tCtl').onclick = () => { setView('ctl'); exact = ''; render(); };
+  $('tCm').onclick = () => { setView('cm'); exact = ''; render(); };
+  $('q').addEventListener('input', () => { exact = ''; render(); });
+  ['fr', 'cm'].forEach(id => $(id).addEventListener('input', render));
+  $('built').textContent = D.built;
+  render();
+})();
+</script>
+</body>
+</html>
