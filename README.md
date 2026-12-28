@@ -5,6 +5,8 @@ Built only from official NIST and FedRAMP files. One offline page plus plain CSV
 
 **[Search it in your browser](https://djctwo.github.io/control-crosswalk/)**, or download `index.html` and open it offline.
 
+![Control Crosswalk: CMMC Level 2 practices with their NIST 800-53 controls and FedRAMP Moderate coverage](docs/screenshot.png)
+
 ## What's in it
 | File | One row per | Columns |
 |---|---|---|
